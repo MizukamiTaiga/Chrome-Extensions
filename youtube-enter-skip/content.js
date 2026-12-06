@@ -1,4 +1,4 @@
-// YouTube: Enterキーで「広告をスキップ」を押す拡張機能 (v1.5)
+// YouTube: Enterキーで「広告をスキップ」を押す拡張機能 (v1.5.1)
 //
 // 仕組み:
 // - プログラムから作ったクリック（.click() や合成マウスイベント）は、
@@ -84,7 +84,7 @@
     }
   }
 
-  // スキップボタンの出現を監視する（チェックは最大でも250msに1回）
+  // スキップボタンの出現を監視する（チェックは最大でも100msに1回）
   let scheduled = false;
   function scheduleCheck() {
     if (scheduled) return;
@@ -92,7 +92,7 @@
     setTimeout(() => {
       scheduled = false;
       tryFocusSkipButton();
-    }, 250);
+    }, 100);
   }
   // ボタンは「後から表示だけ切り替わる」こともあるので、属性の変化も見る
   new MutationObserver(scheduleCheck).observe(document.documentElement, {
@@ -103,7 +103,7 @@
   });
   scheduleCheck();
   // 取りこぼし対策: 定期チェックも併用する
-  setInterval(tryFocusSkipButton, 500);
+  setInterval(tryFocusSkipButton, 200);
 
   document.addEventListener(
     'keydown',
@@ -136,5 +136,5 @@
     true
   );
 
-  log('拡張機能が読み込まれました (v1.5)');
+  log('拡張機能が読み込まれました (v1.5.1)');
 })();
