@@ -1,4 +1,4 @@
-// YouTube: Enterキーで「広告をスキップ」を押す拡張機能 (v1.1)
+// YouTube: Enterキーで「広告をスキップ」を押す拡張機能 (v1.1.1)
 // - スキップ可能な広告が出ているときだけ Enter を横取りする
 // - 検索ボックス・コメント欄など入力中は横取りしない
 // - プレイヤー外のボタン/リンクにフォーカスがあるときは、その Enter 動作を優先する
@@ -15,7 +15,7 @@
     '[id^="skip-button"]',
   ];
 
-  const log = (...args) => console.debug('[EnterSkip]', ...args);
+  const log = (...args) => console.log('[EnterSkip]', ...args);
 
   function isVisible(el) {
     if (!el) return false;
@@ -34,7 +34,7 @@
     // クラス名が変わった場合の保険: プレイヤー内で「スキップ / Skip」と書かれたボタンを探す
     const player = document.querySelector('#movie_player');
     if (player) {
-      for (const btn of player.querySelectorAll('button')) {
+      for (const btn of player.querySelectorAll('button, [role="button"]')) {
         if (isVisible(btn) && /スキップ|skip/i.test(btn.textContent || '')) {
           return btn;
         }
@@ -94,5 +94,5 @@
     true // キャプチャ段階で拾って、YouTube側のEnter処理より先に判定する
   );
 
-  log('拡張機能が読み込まれました');
+  log('拡張機能が読み込まれました (v1.1.1)');
 })();
