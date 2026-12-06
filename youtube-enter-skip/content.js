@@ -1,7 +1,9 @@
-// YouTube: Enterキーで「広告をスキップ」を押す拡張機能
+// YouTube: Enterキーで「広告をスキップ」を押す拡張機能 (v1.1)
 // - スキップ可能な広告が出ているときだけ Enter を横取りする
 // - 検索ボックス・コメント欄など入力中は横取りしない
-// - 他のボタンやリンクにフォーカスがあるときは、そのボタンの Enter 動作を優先する
+// - プレイヤー外のボタン/リンクにフォーカスがあるときは、その Enter 動作を優先する
+//   （プレイヤー内のボタンにフォーカスがあっても、広告中はスキップを優先する）
+// - 動作ログは DevTools コンソールに [EnterSkip] として出す（原因切り分け用）
 (() => {
   'use strict';
 
@@ -9,7 +11,11 @@
     '.ytp-skip-ad-button',
     '.ytp-ad-skip-button-modern',
     '.ytp-ad-skip-button',
+    '.ytp-skip-ad-button-container button',
+    '[id^="skip-button"]',
   ];
+
+  const log = (...args) => console.debug('[EnterSkip]', ...args);
 
   function isVisible(el) {
     if (!el) return false;
@@ -20,7 +26,7 @@
   }
 
   function findSkipButton() {
-    // まず既知のクラス名で探す
+    // まず既知のセレクタで探す
     for (const selector of SKIP_SELECTORS) {
       const el = document.querySelector(selector);
       if (isVisible(el)) return el.querySelector('button') || el;
@@ -62,16 +68,31 @@
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
 
       const active = document.activeElement;
-      if (isTypingContext(e.target) || isTypingContext(active)) return;
-      if (isInteractiveFocus(active)) return;
+      if (isTypingContext(e.target) || isTypingContext(active)) {
+        log('入力中のため Enter は横取りしません');
+        return;
+      }
 
       const skipButton = findSkipButton();
-      if (!skipButton) return; // 広告が出ていないときは Enter 本来の動作のまま
+      if (!skipButton) {
+        log('スキップボタンが見つかりません（広告が出ていないか、まだ押せない状態）');
+        return;
+      }
+
+      // プレイヤーの外にあるボタン/リンクにフォーカスがあるときだけ、その動作を優先する
+      const player = document.querySelector('#movie_player');
+      if (isInteractiveFocus(active) && player && !player.contains(active)) {
+        log('プレイヤー外のボタンにフォーカスがあるため、そちらの Enter 動作を優先します');
+        return;
+      }
 
       e.preventDefault();
       e.stopPropagation();
+      log('スキップボタンをクリックしました', skipButton);
       skipButton.click();
     },
     true // キャプチャ段階で拾って、YouTube側のEnter処理より先に判定する
   );
+
+  log('拡張機能が読み込まれました');
 })();
