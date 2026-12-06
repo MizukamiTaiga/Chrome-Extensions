@@ -13,5 +13,5 @@
   "description": "YouTubeの広告再生中にEnterキーを押すと「広告をスキップ」ボタンを押します。入力中や他のボタンにフォーカスがあるときはEnter本来の動作を邪魔しません。",
   "manifest_version": 3,
   "name": "Enterで広告スキップ for YouTube",
-  "version": "1.4.0"
+  "version": "1.5.0"
 }
