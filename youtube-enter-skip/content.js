@@ -1,4 +1,4 @@
-// YouTube: Enterキーで「広告をスキップ」を押す拡張機能 (v1.1.1)
+// YouTube: Enterキーで「広告をスキップ」を押す拡張機能 (v1.2)
 // - スキップ可能な広告が出ているときだけ Enter を横取りする
 // - 検索ボックス・コメント欄など入力中は横取りしない
 // - プレイヤー外のボタン/リンクにフォーカスがあるときは、その Enter 動作を優先する
@@ -41,6 +41,26 @@
       }
     }
     return null;
+  }
+
+
+  // .click() だけでは新プレイヤーが反応しないため、マウスで押す一連のイベントを再現する
+  function realisticClick(el) {
+    const rect = el.getBoundingClientRect();
+    const base = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: window,
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 2,
+      button: 0,
+    };
+    el.dispatchEvent(new PointerEvent('pointerdown', { ...base, buttons: 1 }));
+    el.dispatchEvent(new MouseEvent('mousedown', { ...base, buttons: 1 }));
+    el.dispatchEvent(new PointerEvent('pointerup', { ...base, buttons: 0 }));
+    el.dispatchEvent(new MouseEvent('mouseup', { ...base, buttons: 0 }));
+    el.dispatchEvent(new MouseEvent('click', { ...base, buttons: 0 }));
   }
 
   function isTypingContext(el) {
@@ -89,10 +109,10 @@
       e.preventDefault();
       e.stopPropagation();
       log('スキップボタンをクリックしました', skipButton);
-      skipButton.click();
+      realisticClick(skipButton);
     },
     true // キャプチャ段階で拾って、YouTube側のEnter処理より先に判定する
   );
 
-  log('拡張機能が読み込まれました (v1.1.1)');
+  log('拡張機能が読み込まれました (v1.2)');
 })();
