@@ -1,9 +1,12 @@
-// YouTube: Enterキーで「広告をスキップ」を押す拡張機能 (v1.3)
-// - スキップ可能な広告が出ているときだけ Enter を横取りする
-// - 検索ボックス・コメント欄など入力中は横取りしない
-// - プレイヤー外のボタン/リンクにフォーカスがあるときは、その Enter 動作を優先する
-//   （プレイヤー内のボタンにフォーカスがあっても、広告中はスキップを優先する）
-// - 動作ログは DevTools コンソールに [EnterSkip] として出す（原因切り分け用）
+// YouTube: Enterキーで「広告をスキップ」を押す拡張機能 (v1.4)
+//
+// 仕組み:
+// - プログラムから作ったクリック（.click() や合成マウスイベント）は、
+//   YouTubeの新プレイヤーが「本物の操作ではない」と判定して無視する。
+// - そこで、スキップボタンが出現したら自動でキーボードフォーカスを移しておく。
+//   フォーカス済みのボタンへの Enter はブラウザ標準のボタン押下になり、
+//   本物の操作として処理される（＝あんたがTabで合わせてた操作の自動化）。
+// - 検索ボックス・コメント欄など入力中は横取りしないし、フォーカスも奪わない。
 (() => {
   'use strict';
 
@@ -26,12 +29,11 @@
   }
 
   function findSkipButton() {
-    // まず既知のセレクタで探す
     for (const selector of SKIP_SELECTORS) {
       const el = document.querySelector(selector);
       if (isVisible(el)) return el.querySelector('button') || el;
     }
-    // クラス名が変わった場合の保険: プレイヤー内で「スキップ / Skip」と書かれたボタンを探す
+    // クラス名が変わった場合の保険: プレイヤー内で「スキップ / Skip」と書かれた要素を探す
     const player = document.querySelector('#movie_player');
     if (player) {
       for (const btn of player.querySelectorAll('button, [role="button"]')) {
@@ -41,33 +43,6 @@
       }
     }
     return null;
-  }
-
-
-  // .click() だけでは新プレイヤーが反応しないため、マウスで押す一連のイベントを再現する
-  function realisticClick(el) {
-    el.focus();
-    const rect = el.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
-    const pointerBase = {
-      bubbles: true, cancelable: true, composed: true, view: window,
-      clientX: x, clientY: y, button: 0,
-      pointerId: 1, pointerType: 'mouse', isPrimary: true, width: 1, height: 1,
-    };
-    const mouseBase = {
-      bubbles: true, cancelable: true, composed: true, view: window,
-      clientX: x, clientY: y, screenX: x, screenY: y, button: 0, detail: 1,
-    };
-    el.dispatchEvent(new PointerEvent('pointerover', { ...pointerBase, buttons: 0, pressure: 0 }));
-    el.dispatchEvent(new PointerEvent('pointerenter', { ...pointerBase, buttons: 0, pressure: 0 }));
-    el.dispatchEvent(new MouseEvent('mouseover', { ...mouseBase, buttons: 0 }));
-    el.dispatchEvent(new MouseEvent('mouseenter', { ...mouseBase, buttons: 0 }));
-    el.dispatchEvent(new PointerEvent('pointerdown', { ...pointerBase, buttons: 1, pressure: 0.5 }));
-    el.dispatchEvent(new MouseEvent('mousedown', { ...mouseBase, buttons: 1 }));
-    el.dispatchEvent(new PointerEvent('pointerup', { ...pointerBase, buttons: 0, pressure: 0 }));
-    el.dispatchEvent(new MouseEvent('mouseup', { ...mouseBase, buttons: 0 }));
-    el.dispatchEvent(new MouseEvent('click', { ...mouseBase, buttons: 0 }));
   }
 
   function isTypingContext(el) {
@@ -88,6 +63,43 @@
     return false;
   }
 
+  // フォーカスを奪ってよい状況か（視聴中＝body/プレイヤー/動画にフォーカスがある時だけ）
+  function focusIsNeutral() {
+    const ae = document.activeElement;
+    if (!ae || ae === document.body || ae === document.documentElement) return true;
+    if (ae.tagName === 'VIDEO') return true;
+    if (isTypingContext(ae)) return false;
+    const player = document.querySelector('#movie_player');
+    return !!(player && player.contains(ae));
+  }
+
+  function tryFocusSkipButton() {
+    const btn = findSkipButton();
+    if (!btn) return;
+    if (document.activeElement === btn) return;
+    if (!focusIsNeutral()) return;
+    btn.focus({ preventScroll: true });
+    if (document.activeElement === btn) {
+      log('スキップボタンにフォーカスしました（Enterでスキップできます）', btn);
+    }
+  }
+
+  // スキップボタンの出現を監視する（チェックは最大でも250msに1回）
+  let scheduled = false;
+  function scheduleCheck() {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(() => {
+      scheduled = false;
+      tryFocusSkipButton();
+    }, 250);
+  }
+  new MutationObserver(scheduleCheck).observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+  });
+  scheduleCheck();
+
   document.addEventListener(
     'keydown',
     (e) => {
@@ -95,31 +107,29 @@
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
 
       const active = document.activeElement;
-      if (isTypingContext(e.target) || isTypingContext(active)) {
-        log('入力中のため Enter は横取りしません');
-        return;
-      }
+      if (isTypingContext(e.target) || isTypingContext(active)) return;
 
       const skipButton = findSkipButton();
-      if (!skipButton) {
-        log('スキップボタンが見つかりません（広告が出ていないか、まだ押せない状態）');
+      if (!skipButton) return;
+
+      if (active === skipButton) {
+        // フォーカス済み: ブラウザ標準のボタン押下（本物のクリック）に任せる
+        log('フォーカス済みボタンへのEnterです（標準の押下でスキップされます）');
         return;
       }
 
-      // プレイヤーの外にあるボタン/リンクにフォーカスがあるときだけ、その動作を優先する
+      // プレイヤーの外にあるボタン/リンクにフォーカスがあるときは、その動作を優先する
       const player = document.querySelector('#movie_player');
-      if (isInteractiveFocus(active) && player && !player.contains(active)) {
-        log('プレイヤー外のボタンにフォーカスがあるため、そちらの Enter 動作を優先します');
-        return;
-      }
+      if (isInteractiveFocus(active) && player && !player.contains(active)) return;
 
+      // まだフォーカスが無い場合は、このEnterでフォーカスだけ移す（次回のEnterで押下される）
       e.preventDefault();
       e.stopPropagation();
-      log('スキップボタンをクリックしました', skipButton);
-      realisticClick(skipButton);
+      skipButton.focus({ preventScroll: true });
+      log('スキップボタンにフォーカスしました。もう一度Enterを押すとスキップします', skipButton);
     },
-    true // キャプチャ段階で拾って、YouTube側のEnter処理より先に判定する
+    true
   );
 
-  log('拡張機能が読み込まれました (v1.3)');
+  log('拡張機能が読み込まれました (v1.4)');
 })();
